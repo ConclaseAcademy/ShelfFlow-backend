@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="ShelfFlow.API/ShelfFlow.API.csproj" />
+  <Project Path="ShelfFlow.Core/ShelfFlow.Core.csproj" />
+</Solution>
