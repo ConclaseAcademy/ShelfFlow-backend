@@ -1,11 +1,14 @@
 name: Shelflow Advanced delivery
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: read
   id-token: write
+
 concurrency:
   group: shelflow-production
   cancel-in-progress: false
@@ -112,6 +115,18 @@ jobs:
     if: vars.ENABLE_ADVANCED == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Copy deployment files to EC2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ubuntu
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: "docker-compose.yml"
+          target: "/opt/shelflow/deployment"
+
       - name: Deploy Shelflow to EC2
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -119,6 +134,8 @@ jobs:
           username: ubuntu
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
+            set -e
+            export PATH=$PATH:/usr/local/bin:/home/ubuntu/.local/bin
             mkdir -p /opt/shelflow/deployment
             cd /opt/shelflow/deployment
             aws ecr get-login-password --region ${{ vars.AWS_REGION }} | docker login --username AWS --password-stdin ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com
