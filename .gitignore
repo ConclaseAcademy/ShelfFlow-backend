@@ -1,0 +1,33 @@
+
+# .NET build files
+**/bin/
+**/obj/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# VS Code
+.vscode/
+
+# JetBrains IDE
+.idea/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Test results
+**/TestResults/
+
+# User-specific files
+*.sln.docstates
+
+# OS files
+.DS_Store
+Thumbs.db

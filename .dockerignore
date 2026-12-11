@@ -1,0 +1,33 @@
+
+# .NET build output
+**/bin/
+**/obj/
+
+# Visual Studio files
+.vs/
+*.user
+*.suo
+
+# VS Code and IDE files
+.vscode/
+.idea/
+
+# Git files
+.git/
+.gitignore
+
+# Environment and secret files
+.env
+.env.*
+**/*.pem
+**/*.key
+
+# Test results
+**/TestResults/
+
+# Temporary files
+*.log
+*.tmp
+
+# Docker Compose override
+docker-compose.override.yml
