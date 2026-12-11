@@ -5,16 +5,16 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 # Copy the project file
-COPY MyApp.API/*.csproj ./MyApp.API/
+COPY ShelfFlow.API/*.csproj ./ShelfFlow.API/
 
 # Restore NuGet dependencies
-RUN dotnet restore MyApp.API/MyApp.API.csproj
+RUN dotnet restore ShelfFlow.API/ShelfFlow.API.csproj
 
 # Copy the remaining source code
 COPY . ./
 
 # Move into the API project folder
-WORKDIR /src/MyApp.API
+WORKDIR /src/ShelfFlow.API
 
 # Publish the application
 RUN dotnet publish -c Release -o /app/publish /p:UseAppHost=false
