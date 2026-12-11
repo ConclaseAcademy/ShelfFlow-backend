@@ -120,7 +120,7 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
             mkdir -p /opt/shelflow
-            cd /opt/shelflow/deployment
+            cd ~/opt/shelflow/deployment
             aws ecr get-login-password --region ${{ vars.AWS_REGION }} | docker login --username AWS --password-stdin ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com
             docker compose pull backend
             docker compose up -d backend nginx
