@@ -124,7 +124,7 @@ jobs:
           host: ${{ secrets.EC2_HOST }}
           username: ubuntu
           key: ${{ secrets.EC2_SSH_KEY }}
-          source: "docker-compose.yaml"
+          source: "docker-compose.yaml,nginx/nginx.conf,backend/.env"
           target: "/opt/shelflow/deployment"
 
       - name: Deploy Shelflow to EC2
