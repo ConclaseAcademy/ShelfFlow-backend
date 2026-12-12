@@ -5,14 +5,14 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: shelflow-production
   cancel-in-progress: false
 
 env:
-  AWS_REGION: eu-north-1
-  AWS_ACCOUNT_ID: 753036488131
-  ECR_REPOSITORY: shelflow-backend # shelflow-backend
+  AWS_REGION: ${{ vars.AWS_REGION }}
+  ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }} # shelflow-backend
 
 jobs:
   release:
@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+      id-token: write
       security-events: write
     outputs:
       image: ${{ steps.publish.outputs.image }}
@@ -44,13 +45,14 @@ jobs:
       - name: Test
         run: dotnet test --no-build --verbosity normal
 
-      # --- ECR LOGIN - IAM USER ---
+      # --- ECR LOGIN ---
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: eu-north-1
+          aws-region: ${{ vars.AWS_REGION }}
+
 
       - name: Login to Amazon ECR
         id: login-ecr
@@ -111,22 +113,6 @@ jobs:
     if: vars.ENABLE_ADVANCED == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      # --- WAY 2: COPY COMPOSE FILE TO EC2 ---
-      - name: Copy compose file to EC2
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ubuntu
-          key: ${{ secrets.EC2_SSH_KEY }}
-          source: "docker-compose.yml"
-          target: "/opt/shelflow/deployment/"
-          overwrite: true
-
       - name: Deploy Shelflow to EC2
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -134,26 +120,8 @@ jobs:
           username: ubuntu
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
-            set -e
-            mkdir -p /opt/shelflow/deployment
-            cd /opt/shelflow/deployment
-
-            ls -la
-            cat docker-compose.yml
-
-            # Install AWS CLI if e no dey - fix for "aws: command not found"
-            if ! command -v aws &> /dev/null; then
-              sudo apt update
-              sudo apt install unzip curl -y
-              curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
-              unzip -o awscliv2.zip
-              sudo ./aws/install
-            fi
-            aws --version
-
-            # Login using EC2 Role - no Access Key, no expose
-            aws ecr get-login-password --region eu-north-1 | docker login --username AWS --password-stdin 753036488131.dkr.ecr.eu-north-1.amazonaws.com
+            mkdir -p /opt/shelflow
+            cd /opt/shelflow
+            aws ecr get-login-password --region ${{ vars.AWS_REGION }} | docker login --username AWS --password-stdin ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com
             docker compose pull
             docker compose up -d
-            docker compose ps
-            docker logs shelflow-backend --tail 20
