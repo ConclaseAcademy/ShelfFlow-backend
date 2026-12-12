@@ -139,11 +139,11 @@ jobs:
             set -e
 
             echo "Checking deployment directory..."
-            cd /opt/shelflow
+            cd /home/ubuntu/opt/shelflow
 
             if [ ! -f docker-compose.yml ]; then
               echo "ERROR: docker-compose.yml not found!"
-              ls -lah /opt/shelflow
+              ls -lah /home/ubuntu/opt/shelflow
               exit 1
             fi
 
@@ -151,13 +151,13 @@ jobs:
             aws ecr get-login-password --region ${{ vars.AWS_REGION }} | docker login --username AWS --password-stdin ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com
 
             echo "Validating Docker Compose..."
-            docker compose -f /opt/shelflow/docker-compose.yml config
+            docker compose -f /home/ubuntu/opt/shelflow config
 
             echo "Pulling backend image..."
-            docker compose -f /opt/shelflow/docker-compose.yml pull backend
+            docker compose -f /home/ubuntu/opt/shelflow pull backend
 
             echo "Starting backend..."
-            docker compose -f /opt/shelflow/docker-compose.yml up -d backend
+            docker compose -f /home/ubuntu/opt/shelflow up -d backend
 
             echo "Checking deployment status..."
-            docker compose -f /opt/shelflow/docker-compose.yml ps
+            docker compose -f /home/ubuntu/opt/shelflow ps
