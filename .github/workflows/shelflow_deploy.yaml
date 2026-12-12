@@ -1,43 +1,36 @@
 name: Shelflow Advanced delivery
-
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
   id-token: write
-
 concurrency:
   group: shelflow-production
   cancel-in-progress: false
 
 env:
   AWS_REGION: ${{ vars.AWS_REGION }}
-  ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+  ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }} # shelflow-backend
 
 jobs:
   release:
     if: vars.ENABLE_ADVANCED == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-
     permissions:
       contents: read
       id-token: write
       security-events: write
-
     outputs:
       image: ${{ steps.publish.outputs.image }}
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      # .NET SETUP
+      # --- .NET ONLY - NO NPM HERE ---
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
@@ -52,7 +45,7 @@ jobs:
       - name: Test
         run: dotnet test --no-build --verbosity normal
 
-      # AWS CREDENTIALS
+      # --- ECR LOGIN ---
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -60,12 +53,11 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ vars.AWS_REGION }}
 
-      # ECR LOGIN
+
       - name: Login to Amazon ECR
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      # BUILD DOCKER IMAGE
       - name: Build Docker image
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
@@ -75,37 +67,35 @@ jobs:
           echo "IMAGE=${IMAGE}" >> $GITHUB_ENV
           docker build -t "${IMAGE}" .
 
-      # TRIVY TABLE SCAN
+      # --- TRIVY SCAN ---
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.IMAGE }}
-          format: table
+          format: 'table'
           exit-code: '0'
-          ignore-unfixed: true
-          vuln-type: os,library
-          severity: CRITICAL,HIGH
+          ignore-unfixed: false
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
 
-      # TRIVY SARIF SCAN
       - name: Run Trivy scanner for SARIF
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.IMAGE }}
-          format: sarif
-          output: trivy-results.sarif
+          format: 'sarif'
+          output: 'trivy-results.sarif'
           exit-code: '0'
-          ignore-unfixed: true
-          vuln-type: os,library
-          severity: CRITICAL,HIGH
+          ignore-unfixed: false
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
 
-      # UPLOAD SECURITY RESULTS
-      - name: Upload Trivy scan results
+      - name: Upload Trivy scan results to GitHub Security tab
         uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
           sarif_file: 'trivy-results.sarif'
 
-      # PUSH IMAGE TO ECR
+      # --- PUSH TO ECR ---
       - name: Push image to ECR
         id: publish
         env:
@@ -113,31 +103,18 @@ jobs:
           IMAGE_TAG: ${{ github.sha }}
         run: |
           IMAGE="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
-
           echo "image=${IMAGE}" >> $GITHUB_OUTPUT
-
           docker push "${IMAGE}"
-
           docker tag "${IMAGE}" "${ECR_REGISTRY}/${ECR_REPOSITORY}:latest"
           docker push "${ECR_REGISTRY}/${ECR_REPOSITORY}:latest"
 
+  
   deploy:
     needs: release
     if: vars.ENABLE_ADVANCED == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Copy deployment files to EC2
-        uses: appleboy/scp-action@v0.1.7
-        with:
-          host: ${{ secrets.EC2_HOST }}
-          username: ubuntu
-          key: ${{ secrets.EC2_SSH_KEY }}
-          source: "docker-compose.yaml,backend/.env,nginx"
-          target: "/opt/shelflow"
-
       - name: Deploy Shelflow to EC2
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -146,17 +123,13 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
             set -e
-            export PATH=$PATH:/usr/local/bin:/home/ubuntu/.local/bin
 
-            cd /opt/shelflow
+            cd ~/opt/shelflow
 
-            echo "Logging into ECR..."
             aws ecr get-login-password --region ${{ vars.AWS_REGION }} | docker login --username AWS --password-stdin ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com
 
-            echo "Validating Docker Compose..."
-            docker compose -f /opt/shelflow/docker-compose.yml config --quiet
+            docker compose -f docker-compose.yml pull
 
-            echo "Pulling and starting containers..."
-            docker compose -f /opt/shelflow/docker-compose.yml pull backend
-            docker compose -f /opt/shelflow/docker-compose.yml up -d --remove-orphans backend nginx
-            docker compose -f /opt/shelflow/docker-compose.yml ps
+            docker compose -f docker-compose.yml up -d
+
+            docker image prune -f
