@@ -35,4 +35,4 @@ EXPOSE 8080
 ENV ASPNETCORE_HTTP_PORTS=8080
 
 # Start the application
-ENTRYPOINT ["dotnet", "MyApp.API.dll"]
+ENTRYPOINT ["dotnet", "ShelfFlow.API.dll"]
