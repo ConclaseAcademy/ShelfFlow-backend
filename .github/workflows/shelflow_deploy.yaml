@@ -154,9 +154,9 @@ jobs:
             aws ecr get-login-password --region ${{ vars.AWS_REGION }} | docker login --username AWS --password-stdin ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com
 
             echo "Validating Docker Compose..."
-            docker compose -f /opt/shelflow/docker-compose.yaml config --quiet
+            docker compose -f /opt/shelflow/docker-compose.yml config --quiet
 
             echo "Pulling and starting containers..."
-            docker compose -f /opt/shelflow/docker-compose.yaml pull backend
-            docker compose -f /opt/shelflow/docker-compose.yaml up -d --remove-orphans backend nginx
-            docker compose -f /opt/shelflow/docker-compose.yaml ps
+            docker compose -f /opt/shelflow/docker-compose.yml pull backend
+            docker compose -f /opt/shelflow/docker-compose.yml up -d --remove-orphans backend nginx
+            docker compose -f /opt/shelflow/docker-compose.yml ps
