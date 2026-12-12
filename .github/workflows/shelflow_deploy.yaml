@@ -108,21 +108,94 @@ jobs:
           docker tag "${IMAGE}" "${ECR_REGISTRY}/${ECR_REPOSITORY}:latest"
           docker push "${ECR_REGISTRY}/${ECR_REPOSITORY}:latest"
 
+  name: Deploy Backend
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shelflow-backend-production
+  cancel-in-progress: false
+
+jobs:
   deploy:
-    needs: release
     if: vars.ENABLE_ADVANCED == 'true' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
     steps:
-      - name: Deploy Shelflow to EC2
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # --- BUILD + PUSH PART - For GitHub Runner, Use IAM User ---
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push image
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+        run: |
+          IMAGE="${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/${ECR_REPOSITORY}:latest"
+          docker build -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "Pushed: $IMAGE"
+
+      # --- COPY PART - Copy compose file to EC2 ---
+      - name: Copy compose file to EC2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ubuntu
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: "docker-compose.yml"
+          target: "/opt/shelflow/deployment/"
+          overwrite: true
+
+      # --- DEPLOY PART - For EC2, Use EC2 Role, No Secret ---
+      - name: Deploy to EC2
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ubuntu
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
+            set -e
             mkdir -p /opt/shelflow/deployment
             cd /opt/shelflow/deployment
-            aws ecr get-login-password --region ${{ vars.AWS_REGION }} | docker login --username AWS --password-stdin ${{ vars.AWS_ACCOUNT_ID }}.dkr.ecr.${{ vars.AWS_REGION }}.amazonaws.com
+
+            # Show file wey scp copy come - to confirm e dey
+            ls -la
+            cat docker-compose.yml
+
+            # Install AWS CLI if e no dey - no secret here
+            if ! command -v aws &> /dev/null; then
+              sudo apt update
+              sudo apt install unzip curl -y
+              curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
+              unzip -o awscliv2.zip
+              sudo ./aws/install
+            fi
+
+            # Login using EC2 Role - no Access Key needed
+            aws ecr get-login-password --region eu-north-1 | docker login --username AWS --password-stdin 753036488131.dkr.ecr.eu-north-1.amazonaws.com
+
             docker compose pull
             docker compose up -d
             docker compose ps
+            docker logs shelflow-backend --tail 20
